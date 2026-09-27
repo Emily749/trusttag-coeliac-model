@@ -31,14 +31,18 @@ actual trained model behind it.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# 1. Pull labeled data from Open Food Facts (~5-10 min, hits a free public API)
-python scripts/fetch_data.py --target 4500 --out data/raw_products.jsonl
+# 1. Pull labeled data from Open Food Facts (~10-15 min, hits a free public
+#    API — round-robins across countries and label-targeted queries so no
+#    single query gets rate-limited long enough to stall the whole run;
+#    --append adds to an existing data/raw_products.jsonl instead of
+#    overwriting it)
+python scripts/fetch_data.py --target 9000 --out data/raw_products.jsonl
 
 # 2. Clean, label, and split into train/val/test
 python scripts/build_dataset.py
 
 # 3. Train the network from scratch and write model/artifacts/
-python train.py --epochs 12
+python train.py --epochs 15
 
 # 4. Try it
 python predict.py "wheat flour, sugar, malt extract"
@@ -54,40 +58,57 @@ uvicorn serve:app --reload --port 8000
 this server when it's running (`ML_SERVICE_URL` env var), and falls back
 to its own mocked heuristic when it isn't — see that repo's README.
 
-## First training run — results
+## Training runs — results
 
-3,684 English-market products pulled from Open Food Facts (UK, Ireland,
-US, Australia, Canada), split 70/15/15 train/val/test, 15 epochs, ~2.5k
-training examples. Full numbers in `model/artifacts/metrics.json`.
+**v1** (first pass): 3,684 products pulled by paginating five countries
+with no targeting. **v2** (current): grew that to 12,474 products by
+adding two *targeted* mining passes — querying Open Food Facts directly
+for `traces_tags=en:gluten` and `allergens_tags=en:gluten` across seven
+English-speaking markets, instead of hoping a plain pull would happen to
+surface enough of each class. That's the main lesson worth keeping from
+this: **the fix for a badly imbalanced class is usually a better query,
+not more of the same query.** Full numbers in `model/artifacts/metrics.json`.
 
-| class   | precision | recall | f1   | support |
-|---------|-----------|--------|------|---------|
-| SAFE    | 0.95      | 0.93   | 0.94 | 356     |
-| CAUTION | 0.22      | 0.38   | 0.28 | 13      |
-| UNSAFE  | 0.91      | 0.90   | 0.91 | 167     |
+| class   | v1 f1 (n=536 test) | v2 f1 (n=1817 test) |
+|---------|---------------------|----------------------|
+| SAFE    | 0.94                | 0.81                 |
+| CAUTION | 0.28 (13 examples!) | 0.70 (359 examples)  |
+| UNSAFE  | 0.91                | 0.93                 |
+| **macro avg** | **0.71**      | **0.81**             |
 
-Overall test accuracy: **90.5%**.
+Raw accuracy actually *dropped* (90.5% → 84.4%) between v1 and v2 — that's
+expected and not a regression: v1's accuracy was inflated by a CAUTION
+class so small the model could get it almost entirely wrong for free.
+Macro-F1 (which weights all three classes equally) is the more honest
+number, and it improved. Confusion matrix (rows=actual, cols=predicted,
+order SAFE/CAUTION/UNSAFE):
+
+```
+[409,  75,   5]
+[ 77, 273,   9]
+[ 41,  77, 851]
+```
+
+The safety-relevant number: of 969 actually-UNSAFE test products, 41
+(4.2%) were predicted SAFE — the worst failure mode for this tool. That's
+down from 7.2% in v1, but not zero, and worth treating as the headline
+metric to keep pushing on rather than overall accuracy.
 
 ## Known limitations (be upfront about these)
 
-- **CAUTION is badly under-represented** — only 85 examples in the whole
-  dataset (products whose *only* gluten signal is a "may contain" trace,
-  not a real ingredient). With 13 test examples its metrics are noisy;
-  don't read much into that row.
-- **The label source has real gaps.** `python predict.py "Malt vinegar
-  (from barley), water."` currently comes back SAFE, which is wrong —
-  barley malt vinegar is a real gluten source. This traces back to Open
-  Food Facts: many malt vinegar products in the pulled data simply aren't
-  tagged `en:gluten` in `allergens_tags`, so the model was never shown a
-  labeled example telling it otherwise. This is a genuine, unfixed gap in
-  the current model, not a cherry-picked worst case — it's exactly the
-  kind of failure a bigger/better-curated dataset (or a human-reviewed
-  set of known aliases added as extra training examples) would need to
-  close before this could be trusted.
-- The dataset generally is skewed toward whatever Open Food Facts happens
-  to have well-documented for English-speaking markets — it is **not** a
-  curated, dietitian-reviewed gluten dataset. Treat the numbers above as
-  a first-pass baseline, not a safety certification.
+- **The label source has real gaps**, and growing the dataset only
+  partially closes them. `python predict.py "Malt vinegar (from barley),
+  water."` now comes back SAFE at 45% confidence vs. 42% UNSAFE — v1 was
+  confidently wrong (93% SAFE), v2 is honestly unsure, which is real
+  progress, but it's still not reliably right. Many malt vinegar products
+  in Open Food Facts simply aren't tagged `en:gluten` in `allergens_tags`,
+  so some fraction of what the model was trained on was itself mislabeled.
+  Closing this the rest of the way needs either hand-verified examples of
+  known gluten aliases added on top of the scraped data, or a cleaner
+  label source than crowd-sourced allergen tags.
+- The dataset is still skewed toward whatever Open Food Facts happens to
+  have well-documented for English-speaking markets — it is **not** a
+  curated, dietitian-reviewed gluten dataset.
 - A trained classifier's "reasoning" (top attended tokens) is a
   correlational signal, not a causal explanation — it's a genuinely
   different (and generally less articulate) kind of interpretability
