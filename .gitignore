@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Raw Open Food Facts dump — regenerate with scripts/fetch_data.py rather
+# than committing a large re-distributed copy of someone else's dataset.
+data/raw_products.jsonl
+
+# The derived train/val/test CSVs and model/artifacts/ (trained weights,
+# vocab, metrics.json) ARE committed — they're the actual evidence this
+# was trained, and they're small.
