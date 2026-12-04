@@ -59,7 +59,7 @@ class GlutenModel:
             "confidence": confidence,
             "top_tokens": top_tokens,
             "probabilities": {LABELS[i]: round(float(p) * 100, 1) for i, p in enumerate(probs)},
-            "model": "trusttag-coeliac-nn-v1 (trained from scratch on Open Food Facts)",
+            "model": "trusttag-coeliac-nn-v2 (trained from scratch on 12,474 Open Food Facts products)",
         }
 
 

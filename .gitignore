@@ -10,3 +10,6 @@ data/raw_products.jsonl
 # The derived train/val/test CSVs and model/artifacts/ (trained weights,
 # vocab, metrics.json) ARE committed — they're the actual evidence this
 # was trained, and they're small.
+
+# Wrong-verdict reports from the extension
+data/reports.jsonl

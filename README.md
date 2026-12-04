@@ -58,6 +58,13 @@ uvicorn serve:app --reload --port 8000
 this server when it's running (`ML_SERVICE_URL` env var), and falls back
 to its own mocked heuristic when it isn't — see that repo's README.
 
+`POST /report` takes a wrong-verdict report from the extension (product
+name, URL, label text, the verdict shown, and the verdict the shopper
+expected). Reports are appended to `data/reports.jsonl` (gitignored) and
+printed as `[report] …` lines so they show in the Render logs. The free
+tier's disk is wiped on redeploy, so the logs are the copy that lasts.
+The extension never sends the user's profile here.
+
 ## Training runs — results
 
 **v1** (first pass): 3,684 products pulled by paginating five countries
