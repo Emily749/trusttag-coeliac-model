@@ -122,3 +122,11 @@ metric to keep pushing on rather than overall accuracy.
   than what an LLM given the same ingredients could produce in prose.
 - This has not been reviewed by anyone qualified to certify a coeliac
   safety tool. Don't treat its output as medical advice.
+
+## Data licence and attribution
+
+The training data in `data/` comes from [Open Food Facts](https://world.openfoodfacts.org/),
+made available under the [Open Database License (ODbL) v1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Individual product contents are under the
+[Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/).
+The derived train/val/test CSVs in this repo are shared under the same ODbL terms.
